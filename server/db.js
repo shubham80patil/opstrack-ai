@@ -11,13 +11,13 @@ export async function connect() {
     if (process.env.NODE_ENV === "production")
       throw Error("Set MONGODB_URI in production.");
     const { MongoMemoryServer } = await import("mongodb-memory-server-core");
-    const dbPath = resolve(".data");
+    const dbPath = resolve(".data", "db");
     await mkdir(dbPath, { recursive: true });
     mongo = await MongoMemoryServer.create({
       binary: { version: "8.2.11" },
       instance: { dbPath, storageEngine: "wiredTiger" },
     });
-    uri = mongo.getUri("opstrack");
+    uri = mongo.getUri("opstrack") + "?journal=true";
   }
   await mongoose.connect(uri, { serverSelectionTimeoutMS: 7000 });
 }

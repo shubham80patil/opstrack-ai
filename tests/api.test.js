@@ -156,4 +156,10 @@ test("AI guardrails and saved report invalidation", async (t) => {
   assert.equal((await Incident.findById(record._id)).report, "");
   fake.mock.mockImplementation(async () => new Response(null, { status: 429 }));
   await ai("analysis", 3).expect(429);
+  fake.mock.mockImplementation(async () =>
+    Response.json({
+      candidates: [{ content: { parts: [{ text: "{broken" }] } }],
+    }),
+  );
+  await ai("analysis", 3).expect(502);
 });
