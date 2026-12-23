@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+!.env.example
+*.docx
+*.log
+.data/
+.tmp*/
+coverage/
+test-results/
+.vscode/
+.DS_Store
