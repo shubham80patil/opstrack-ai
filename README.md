@@ -92,9 +92,23 @@ npm run test:browser
 Remove-Item Env:LIVE_AI
 ```
 
-## Development tools
+## AI development experience with Code0
 
-Codex assisted with implementation, automated tests and documentation. Gemini supplies the in-app analysis. The [CodeZero VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) was opened on the project for a concurrency review. The first request encountered a disconnected OpenRouter provider. The independent checks in the engineering notes describe the implemented behavior.
+The [CodeZero VS Code extension](https://marketplace.visualstudio.com/items?itemName=frigga.code0) connected to OpenRouter for three reviews of OpsTrack. Codex assisted with implementation, test changes and documentation. The application's Gemini integration is separate from these development tools.
+
+### 1. Identify the author of a concurrent edit
+
+The original test sent two edits through the same account. Code0 suggested signing in as two responders, allowing either to win and checking the author of the saved event. The revised [API test](tests/api.test.js) sends both requests with version 0 against a real MongoDB process. One request succeeded and one returned 409. MongoDB stored version 1 and exactly one edit event with the winning responder's ID and severity.
+
+### 2. Protect existing reports when Gemini fails
+
+Code0 suggested checking the report and history after a failed generation. Its suggested error codes confused malformed client input with upstream failures. The [integration tests](tests/api.test.js) distinguish invalid client JSON (400), malformed or incomplete Gemini output (502) and provider throttling (429). Comparing the whole MongoDB document before and after each failed postmortem request confirmed that the previous report, history and version stayed intact.
+
+### 3. Avoid double counting reopened incidents
+
+Code0 suggested testing one ticket across three days. The [chart test](tests/metrics.test.js) resolves it on Monday, reopens it on Tuesday and resolves it again on Wednesday. The final trend counts one report on Monday and one resolution on Wednesday. A separate API check confirmed that the timeline retained both resolution events while the dashboard received one record with the latest resolution date.
+
+Run `npm test` to reproduce all three checks without an AI key.
 
 ## Scope and limitations
 

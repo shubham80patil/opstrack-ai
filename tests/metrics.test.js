@@ -46,3 +46,34 @@ test("chart uses local calendar days and counts only the latest active resolutio
     [0, 0],
   ]);
 });
+
+test("resolving a reopened incident moves its single resolution to the latest day", () => {
+  const monday = new Date(2026, 11, 21, 15);
+  const tuesday = new Date(2026, 11, 22, 10);
+  const wednesday = new Date(2026, 11, 23, 12);
+  const incident = {
+    createdAt: new Date(2026, 11, 21, 8).toISOString(),
+    status: "Resolved",
+    resolvedAt: monday.toISOString(),
+  };
+  const trend = (now, days) =>
+    series([incident], days, now).map(({ Reported, Resolved }) => [
+      Reported,
+      Resolved,
+    ]);
+
+  assert.deepEqual(trend(monday, 1), [[1, 1]]);
+  incident.status = "In Progress";
+  incident.resolvedAt = null;
+  assert.deepEqual(trend(tuesday, 2), [
+    [1, 0],
+    [0, 0],
+  ]);
+  incident.status = "Resolved";
+  incident.resolvedAt = wednesday.toISOString();
+  assert.deepEqual(trend(wednesday, 3), [
+    [1, 0],
+    [0, 0],
+    [0, 1],
+  ]);
+});

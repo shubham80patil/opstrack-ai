@@ -10,7 +10,7 @@ The public INC number is for humans. The database ID identifies a record in API 
 
 Both clients may read version 0. Each sends that version with its patch. If one write already finished, the route rejects the outdated version. If both requests passed that check, Mongoose optimistic concurrency checks the version again when saving. The fields and activity history are part of a single MongoDB document, so the losing request cannot append a misleading event.
 
-The concurrency test runs both requests together and expects one HTTP 200 and one 409. It checks MongoDB for version 1, two timeline entries including creation, and agreement between the last event and saved severity.
+The concurrency test uses two independently authenticated sessions and expects one HTTP 200 and one 409. It identifies the winner from the responses, then checks MongoDB for version 1, two timeline entries including creation, and a matching author and severity on the final event.
 
 ## When the AI service fails
 
@@ -20,7 +20,7 @@ A live test used a fictional checkout delay. The generated explanation treated s
 
 ## Dashboard dates
 
-The status cards count records in each state. The reported line groups creation timestamps by the viewer's local day. The resolved line uses the current resolution timestamp. Reopening removes that timestamp while retaining history. A test places the report just before midnight and resolution just after midnight, then checks the reopened case.
+The status cards count records in each state. The reported line groups creation timestamps by the viewer's local day. The resolved line uses the current resolution timestamp. Reopening removes that timestamp while retaining history. Tests cover a resolution across midnight and a ticket resolved twice on different days. Earlier points on the trend can change after a ticket reopens. To measure the number of recovery actions instead, count the transitions to Resolved in the timeline.
 
 ## Bugs caught during development
 

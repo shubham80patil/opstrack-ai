@@ -8,6 +8,7 @@ import { User, Incident } from "../server/models.js";
 
 const app = createApp({ secret: "x".repeat(48) });
 const agent = request.agent(app);
+const teammate = request.agent(app);
 const account = {
   name: "On Call",
   email: "oncall@example.test",
@@ -25,9 +26,9 @@ before(async () => {
   await mongoose.connect(db.getUri());
   await Promise.all([User.init(), Incident.init()]);
   member = (
-    await request(app)
+    await teammate
       .post("/api/register")
-      .send({ ...account, email: "two@example.test" })
+      .send({ ...account, name: "Second responder", email: "two@example.test" })
       .expect(201)
   ).body;
   await agent.post("/api/register").send(account).expect(201);
@@ -65,6 +66,7 @@ test("sessions, unique email, hashes and logout", async () => {
   await client.get("/api/me").expect(401);
 });
 test("rejects invalid input, missing owners, cross-site writes and bad IDs", async () => {
+  await agent.post("/api/incidents").type("json").send("{broken").expect(400);
   for (const change of [
     { severity: "urgent" },
     { assignee: "f".repeat(24) },
@@ -105,22 +107,46 @@ test("assign, resolve, reopen and delete with an audit trail", async () => {
     .expect(200);
   assert.equal(reopened.body.resolvedAt, null);
   assert.equal(reopened.body.assignee, null);
-  await agent.delete(path).send({ version: 2 }).expect(204);
+  const closedAgain = await agent
+    .patch(path)
+    .send({ version: 2, status: "Resolved" })
+    .expect(200);
+  assert.ok(closedAgain.body.resolvedAt);
+  assert.equal(
+    closedAgain.body.history.filter((event) =>
+      event.message.includes("→ Resolved"),
+    ).length,
+    2,
+  );
+  const list = (await agent.get("/api/incidents").expect(200)).body;
+  const matches = list.filter((r) => r._id === record._id);
+  assert.equal(matches.length, 1);
+  assert.equal(matches[0].status, "Resolved");
+  assert.equal(matches[0].resolvedAt, closedAgain.body.resolvedAt);
+  await agent.delete(path).send({ version: 3 }).expect(204);
   assert.equal(await Incident.findById(record._id), null);
 });
 test("two responders saving version zero produce exactly one edit and one event", async () => {
   const record = await create(),
     path = "/api/incidents/" + record._id;
+  const edits = [
+    { client: agent, actor: record.reporter, severity: "Critical" },
+    { client: teammate, actor: member._id, severity: "Low" },
+  ];
+  assert.notEqual(edits[0].actor, edits[1].actor);
   const results = await Promise.all(
-    ["Critical", "Low"].map((severity) =>
-      agent.patch(path).send({ version: 0, severity }),
+    edits.map(({ client, severity }) =>
+      client.patch(path).send({ version: 0, severity }),
     ),
   );
   assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
+  const winner = edits[results.findIndex((r) => r.status === 200)];
   const dbRecord = await Incident.findById(record._id);
   assert.equal(dbRecord.version, 1);
+  assert.equal(dbRecord.severity, winner.severity);
   assert.equal(dbRecord.history.length, 2);
-  assert.ok(dbRecord.history[1].message.endsWith(dbRecord.severity));
+  assert.equal(String(dbRecord.history[1].actor), winner.actor);
+  assert.equal(dbRecord.history[1].message, "High → " + winner.severity);
 });
 test("AI guardrails and saved report invalidation", async (t) => {
   const record = await create(),
@@ -131,14 +157,11 @@ test("AI guardrails and saved report invalidation", async (t) => {
   delete process.env.GEMINI_API_KEY;
   await ai("analysis").expect(503);
   process.env.GEMINI_API_KEY = "test-only";
-  let output = {};
-  const fake = t.mock.method(globalThis, "fetch", async () =>
+  const reply = (text) =>
     Response.json({
-      candidates: [{ content: { parts: [{ text: JSON.stringify(output) }] } }],
-    }),
-  );
-  await ai("analysis").expect(502);
-  output = {
+      candidates: [{ content: { parts: [{ text }] } }],
+    });
+  const analysis = {
     summary: "Timeout",
     severity: "Critical",
     reason: "High impact",
@@ -146,20 +169,33 @@ test("AI guardrails and saved report invalidation", async (t) => {
     causes: ["Load"],
     steps: ["Check metrics"],
   };
+  const fake = t.mock.method(globalThis, "fetch", async () =>
+    reply(JSON.stringify(analysis)),
+  );
+  fake.mock.mockImplementationOnce(async () => reply("{}"));
+  await ai("analysis").expect(502);
   await ai("analysis").expect(200);
   assert.equal((await Incident.findById(record._id)).severity, "High");
   await agent.patch(path).send({ version: 0, status: "Resolved" }).expect(200);
-  output = { report: "Recovered after rollback" };
+  const snapshot = () => Incident.findById(record._id).lean();
+  const resolved = await snapshot();
+  fake.mock.mockImplementation(async () => reply("{broken"));
+  await ai("postmortem", 1).expect(502);
+  assert.deepEqual(await snapshot(), resolved);
+
+  const output = { report: "Recovered after rollback" };
+  fake.mock.mockImplementation(async () => reply(JSON.stringify(output)));
   await ai("postmortem", 1).expect(200);
-  assert.equal((await Incident.findById(record._id)).report, output.report);
+  const saved = await snapshot();
+  assert.equal(saved.report, output.report);
+  for (const [status, response] of [
+    [429, () => new Response(null, { status: 429 })],
+    [502, () => reply("{}")],
+  ]) {
+    fake.mock.mockImplementation(response);
+    await ai("postmortem", 2).expect(status);
+    assert.deepEqual(await snapshot(), saved);
+  }
   await agent.patch(path).send({ version: 2, status: "Open" }).expect(200);
   assert.equal((await Incident.findById(record._id)).report, "");
-  fake.mock.mockImplementation(async () => new Response(null, { status: 429 }));
-  await ai("analysis", 3).expect(429);
-  fake.mock.mockImplementation(async () =>
-    Response.json({
-      candidates: [{ content: { parts: [{ text: "{broken" }] } }],
-    }),
-  );
-  await ai("analysis", 3).expect(502);
 });
