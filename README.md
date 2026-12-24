@@ -137,11 +137,11 @@ Remove-Item Env:LIVE_AI
 
 ![OpsTrack dashboard with status counts, incident trends and recent incidents](docs/dashboard.png)
 
-[Sign-in screen](docs/sign-in.png) · [Incident timeline](docs/incident.png) · [Live Gemini analysis](docs/analysis.png) · [Mobile dashboard](docs/mobile.png)
+[Sign-in screen](docs/sign-in.png) · [Mobile dashboard](docs/mobile.png) · [Team workload](docs/team.png) · [Incident details](docs/incident.png) · [Live Gemini analysis](docs/analysis.png) · [Resolution timeline and postmortem](docs/postmortem.png)
 
 ### Try the demo workspace
 
-A fresh local workspace contains 48 fictional incidents and five responders.
+A fresh local workspace contains 48 fictional incidents and five responders. The screenshots show Shubham Patil as the sixth team member after adding and resolving a sample login incident.
 
 1. Select **Open** on the dashboard, filter by **Critical** and open a ticket to inspect its logs and timeline.
 2. Select **New incident**. Enter `Login failures after deployment` as the title, `Authentication Service` as the service and `40% of sign-in attempts return HTTP 500 after the latest deployment.` as the description. Choose **High**, assign a teammate and select **Create incident**.
