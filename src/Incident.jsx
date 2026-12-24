@@ -5,7 +5,6 @@ import {
   Sparkles,
   Send,
   ArrowLeft,
-  Download,
   History,
   FileText,
 } from "lucide-react";
@@ -19,6 +18,7 @@ import {
   dateTime,
 } from "./ui";
 import { api } from "./api";
+import Postmortem from "./Postmortem";
 import { incidentId, statuses, severities } from "../shared/domain";
 
 export function IncidentForm({ record, team, close, saved }) {
@@ -314,22 +314,7 @@ export default function Incident({ record: r, team, edit, saved, ai }) {
                 </ol>
               </div>
             )}
-            {r.report && (
-              <div className="result">
-                <h3>Postmortem</h3>
-                <p>{r.report}</p>
-                <a
-                  className="link"
-                  download={incidentId(r.number) + "-postmortem.txt"}
-                  href={
-                    "data:text/plain;charset=utf-8," +
-                    encodeURIComponent(r.title + "\n\n" + r.report)
-                  }
-                >
-                  <Download /> Download report
-                </a>
-              </div>
-            )}
+            {r.report && <Postmortem incident={r} />}
           </section>
         </div>
         <section className="panel content history">

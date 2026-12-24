@@ -4,6 +4,8 @@ import { MongoMemoryServer } from "mongodb-memory-server-core";
 import mongoose from "mongoose";
 import { createApp } from "../server/app.js";
 import { seed } from "../server/seed.js";
+import { Incident } from "../server/models.js";
+import { readFile } from "node:fs/promises";
 
 test.use({
   launchOptions: { channel: process.env.BROWSER_CHANNEL || "chrome" },
@@ -130,4 +132,71 @@ test("desktop and mobile incident lifecycle", async ({ page }) => {
   await page.getByRole("link", { name: "Team", exact: true }).click();
   await expect(page.getByText("Test engineer (you)")).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test("saved postmortem formats headings, lists and the text download", async ({
+  page,
+}, testInfo) => {
+  const report = [
+    "### Impact",
+    "After deployment, **40% of customers** could not sign in. Existing sessions continued to work.",
+    "",
+    "### Timeline",
+    "- **10:30 AM** Deployment completed.",
+    "- **10:32 AM** The authentication service reported connection timeouts.",
+    "- **10:33 AM** Sign-in failures reached 40%.",
+    "",
+    "### Likely Cause",
+    "The new connection pool settings caused timeouts under load.",
+    "",
+    "Recovery:",
+    "The team restored the previous settings and restarted the service.",
+    "",
+    "### Follow-up Actions",
+    "1. Validate connection settings before deployment.",
+    "2. Add a sign-in smoke test.",
+    "",
+    "**Unknowns**",
+    "- Why did pre-production checks miss this change?",
+  ].join("\r\n");
+  const incident = await Incident.findOneAndUpdate(
+    { status: "Resolved" },
+    { report },
+  );
+  await page.request.post(url + "/api/demo", { data: {} });
+  await page.goto(url + "/#incident/" + incident._id);
+  const panel = page.getByRole("region", { name: "Postmortem" });
+  await expect(panel.getByRole("heading", { level: 4 })).toHaveText([
+    "Impact",
+    "Timeline",
+    "Likely Cause",
+    "Recovery",
+    "Follow-up Actions",
+    "Unknowns",
+  ]);
+  await expect(panel.locator("ul li")).toHaveCount(4);
+  await expect(panel.locator("ol li")).toHaveCount(2);
+  await expect(panel.locator("p strong")).toHaveText("40% of customers");
+  await expect(panel).not.toContainText(/###|\*\*/);
+  await panel.screenshot({ path: testInfo.outputPath("postmortem.png") });
+  const ready = page.waitForEvent("download");
+  await panel.getByRole("link", { name: "Download report" }).click();
+  const download = await ready;
+  const text = await readFile(await download.path(), "utf8");
+  expect(text).toContain("Impact\n──────");
+  expect(text).toContain("• 10:30 AM Deployment completed.");
+  expect(text).toContain("2. Add a sign-in smoke test.");
+  expect(text).not.toMatch(/###|\*\*/);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    panel.getByRole("link", { name: "Download report" }),
+  ).toBeVisible();
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+  await panel.screenshot({
+    animations: "disabled",
+    path: testInfo.outputPath("mobile-postmortem.png"),
+  });
+  expect((await Incident.findById(incident._id)).report).toBe(report);
 });

@@ -902,3 +902,46 @@ ol {
   width: 18px;
   color: #7ce3c0;
 }
+
+.postmortem {
+  overflow-wrap: anywhere;
+}
+.report-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 22px 0 16px;
+}
+.report-header h3 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.postmortem h4 {
+  margin: 22px 0 8px;
+  font-size: 15px;
+  font-weight: 680;
+  color: #17223a;
+}
+.postmortem :is(p, ul, ol) {
+  margin: 8px 0 0;
+}
+.postmortem li + li {
+  margin-top: 6px;
+}
+.postmortem li::marker {
+  color: #604bdc;
+  font-weight: 600;
+}
+.postmortem strong {
+  color: #293953;
+  font-weight: 630;
+}
+.postmortem code {
+  background: #eef1fa;
+  color: #3a4570;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
